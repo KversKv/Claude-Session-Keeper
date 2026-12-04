@@ -11,13 +11,15 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QMenu, QTableView
 
 from cc_session_keeper.core.models import Session
 
 from .formatting import format_datetime, format_size
 from .i18n import tr
+from .icons import semantic_icon
+from .theme import color
 
 SORT_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 SESSION_ROLE = int(Qt.ItemDataRole.UserRole) + 2
@@ -89,12 +91,19 @@ class SessionTableModel(QAbstractTableModel):
             if column == 5:
                 return session.size
             return self.data(index, Qt.ItemDataRole.DisplayRole)
+        if role == Qt.ItemDataRole.TextAlignmentRole and column in (4, 5):
+            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        if role == Qt.ItemDataRole.ForegroundRole and column == 0:
+            if session.read_failed:
+                return QColor(color("danger"))
+            if session.active:
+                return QColor(color("success"))
         if role != Qt.ItemDataRole.DisplayRole:
             return None
         if column == 0:
             if session.read_failed:
-                return tr("⚠ 读取失败", "⚠ Failed")
-            return tr("● 活跃", "● Active") if session.active else ""
+                return tr("读取失败", "Failed")
+            return tr("活跃", "Active") if session.active else ""
         if column == 1:
             return session.title
         if column == 2:
@@ -201,6 +210,8 @@ class SessionTableView(QTableView):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        self.setObjectName("sessionTable")
+        self.setAccessibleName(tr("会话列表", "Session list"))
         self.model = SessionTableModel(self)
         self.proxy = SessionFilterProxy(self)
         self.proxy.setSourceModel(self.model)
@@ -210,10 +221,22 @@ class SessionTableView(QTableView):
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setAlternatingRowColors(True)
         self.setWordWrap(False)
+        self.setShowGrid(False)
+        self.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.setHorizontalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.setVerticalScrollMode(QTableView.ScrollMode.ScrollPerPixel)
+        self.verticalHeader().setVisible(False)
+        self.verticalHeader().setDefaultSectionSize(36)
+        self.verticalHeader().setMinimumSectionSize(32)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._context_menu)
         self.sortByColumn(2, Qt.SortOrder.DescendingOrder)
         header = self.horizontalHeader()
+        header.setHighlightSections(False)
+        header.setDefaultAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(False)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -264,11 +287,19 @@ class SessionTableView(QTableView):
         if not self.selected_sessions():
             return
         menu = QMenu(self)
-        export_action = menu.addAction(tr("导出选中会话…", "Export selected…"))
-        open_action = menu.addAction(tr("打开所在目录", "Open containing folder"))
-        resume_action = menu.addAction(tr("复制恢复命令", "Copy resume command"))
+        export_action = menu.addAction(
+            semantic_icon("export"), tr("导出选中会话…", "Export selected…")
+        )
+        open_action = menu.addAction(
+            semantic_icon("external"), tr("打开所在目录", "Open containing folder")
+        )
+        resume_action = menu.addAction(
+            semantic_icon("terminal"), tr("复制恢复命令", "Copy resume command")
+        )
         menu.addSeparator()
-        delete_action = menu.addAction(tr("移入回收站…", "Move to trash…"))
+        delete_action = menu.addAction(
+            semantic_icon("trash", "danger"), tr("移入回收站…", "Move to trash…")
+        )
         chosen = menu.exec(self.viewport().mapToGlobal(position))
         if chosen == delete_action:
             self.delete_requested.emit()

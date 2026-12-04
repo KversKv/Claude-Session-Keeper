@@ -8,7 +8,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from PySide6.QtCore import QSettings
-from PySide6.QtGui import QColor, QIcon, QPalette
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from cc_session_keeper.core.action_log import action_log_path
@@ -17,6 +17,7 @@ from cc_session_keeper.core.paths import clean_path_input, normalize_root
 from cc_session_keeper.core.profiles import ProfileStore
 from cc_session_keeper.ui.i18n import set_language, tr
 from cc_session_keeper.ui.main_window import MainWindow
+from cc_session_keeper.ui.theme import apply_theme
 from cc_session_keeper.version import __version__
 
 logger = logging.getLogger(__name__)
@@ -35,23 +36,7 @@ def _configure_logging() -> None:
 
 
 def _apply_theme(app: QApplication, theme: str) -> None:
-    app.setStyleSheet("")
-    if theme == "dark":
-        palette = QPalette()
-        palette.setColor(QPalette.ColorRole.Window, QColor("#202124"))
-        palette.setColor(QPalette.ColorRole.WindowText, QColor("#e8eaed"))
-        palette.setColor(QPalette.ColorRole.Base, QColor("#18191b"))
-        palette.setColor(QPalette.ColorRole.AlternateBase, QColor("#26272a"))
-        palette.setColor(QPalette.ColorRole.Text, QColor("#e8eaed"))
-        palette.setColor(QPalette.ColorRole.Button, QColor("#2b2c2f"))
-        palette.setColor(QPalette.ColorRole.ButtonText, QColor("#e8eaed"))
-        palette.setColor(QPalette.ColorRole.Highlight, QColor("#3b82c4"))
-        palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
-        palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#303134"))
-        palette.setColor(QPalette.ColorRole.ToolTipText, QColor("#e8eaed"))
-        app.setPalette(palette)
-    else:
-        app.setPalette(app.style().standardPalette())
+    apply_theme(app, theme)
 
 
 def _initial_profile(store: ProfileStore, cli_root: str | None) -> Profile | None:

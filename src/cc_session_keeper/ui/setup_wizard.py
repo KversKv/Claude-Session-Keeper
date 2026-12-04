@@ -17,7 +17,9 @@ from cc_session_keeper.core.models import ProbeResult, Profile
 from cc_session_keeper.core.probe import discover_candidates
 
 from .i18n import tr
+from .icons import semantic_icon
 from .root_picker import RootPicker
+from .theme import style_dialog_button
 from .workers import Worker
 
 
@@ -30,11 +32,17 @@ class SetupWizard(QDialog):
                 "First run — Select Claude data directory",
             )
         )
-        self.resize(720, 600)
+        self.resize(720, 640)
+        self.setObjectName("setupWizard")
         self.profile: Profile | None = None
         self._opening = False
         self._discovery_worker: Worker | None = None
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(12)
+        title = QLabel(tr("连接 Claude 数据目录", "Connect a Claude data directory"), self)
+        title.setObjectName("dialogTitle")
+        layout.addWidget(title)
         intro = QLabel(
             tr(
                 "请选择包含 projects/ 的 .claude 目录。也可以选择它的上级主目录，应用会自动纠正。",
@@ -42,16 +50,22 @@ class SetupWizard(QDialog):
             ),
             self,
         )
+        intro.setObjectName("dialogSubtitle")
         intro.setWordWrap(True)
         layout.addWidget(intro)
-        layout.addWidget(QLabel(tr("自动探测候选位置", "Detected candidates"), self))
+        candidates_label = QLabel(tr("自动探测候选位置", "Detected candidates"), self)
+        candidates_label.setObjectName("sectionTitle")
+        layout.addWidget(candidates_label)
         self.candidates = QListWidget(self)
+        self.candidates.setObjectName("candidateList")
+        self.candidates.setAlternatingRowColors(True)
         self.candidates.setMaximumHeight(140)
         layout.addWidget(self.candidates)
         self.root_picker = RootPicker(self)
         layout.addWidget(self.root_picker, 1)
         self.name_edit = QLineEdit(tr("默认档案", "Default profile"), self)
         form = QFormLayout()
+        form.setHorizontalSpacing(12)
         form.addRow(tr("档案名称", "Profile name"), self.name_edit)
         layout.addLayout(form)
         self.buttons = QDialogButtonBox(self)
@@ -63,6 +77,10 @@ class SetupWizard(QDialog):
             QDialogButtonBox.StandardButton.Cancel
         )
         self.open_button.setDefault(True)
+        self.open_button.setObjectName("primaryAction")
+        style_dialog_button(self.open_button, "primary")
+        self.open_button.setIcon(semantic_icon("folder", "on_primary"))
+        self.cancel_button.setText(tr("取消", "Cancel"))
         self.cancel_button.setAutoDefault(False)
         self.buttons.accepted.connect(self._open)
         self.buttons.rejected.connect(self.reject)
@@ -93,7 +111,8 @@ class SetupWizard(QDialog):
             self.candidates.addItem(item)
             return
         for root in roots:
-            self.candidates.addItem(str(root))
+            item = QListWidgetItem(semantic_icon("folder"), str(root))
+            self.candidates.addItem(item)
 
     def _candidate_selected(self, item: QListWidgetItem) -> None:
         self.root_picker.set_path(item.text())

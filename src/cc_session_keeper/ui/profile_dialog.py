@@ -21,6 +21,8 @@ from cc_session_keeper.core.paths import smart_correct_root
 from cc_session_keeper.core.profiles import ProfileStore
 
 from .i18n import tr
+from .icons import semantic_icon
+from .theme import style_dialog_button
 
 
 class ProfileDialog(QDialog):
@@ -29,22 +31,39 @@ class ProfileDialog(QDialog):
         self.store = store
         self.current_id: str | None = None
         self.setWindowTitle(tr("管理档案", "Manage profiles"))
-        self.resize(680, 390)
+        self.setObjectName("profileDialog")
+        self.resize(720, 440)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 18)
+        layout.setSpacing(14)
+        title = QLabel(tr("管理数据档案", "Manage data profiles"), self)
+        title.setObjectName("dialogTitle")
+        layout.addWidget(title)
         body = QHBoxLayout()
+        body.setSpacing(16)
         left = QVBoxLayout()
+        left.setSpacing(8)
         self.list = QListWidget(self)
+        self.list.setObjectName("profileList")
+        self.list.setAlternatingRowColors(True)
         left.addWidget(self.list, 1)
         self.new_button = QPushButton(tr("新建", "New"), self)
+        self.new_button.setIcon(semantic_icon("add"))
         self.delete_button = QPushButton(tr("删除档案", "Delete profile"), self)
+        self.delete_button.setProperty("role", "danger")
+        self.delete_button.setIcon(semantic_icon("trash", "danger"))
         left.addWidget(self.new_button)
         left.addWidget(self.delete_button)
         body.addLayout(left, 1)
         right = QFormLayout()
+        right.setHorizontalSpacing(12)
+        right.setVerticalSpacing(12)
         self.name_edit = QLineEdit(self)
         self.root_edit = QLineEdit(self)
         self.browse_button = QPushButton(tr("浏览…", "Browse…"), self)
+        self.browse_button.setIcon(semantic_icon("folder"))
         root_row = QHBoxLayout()
+        root_row.setSpacing(8)
         root_row.addWidget(self.root_edit, 1)
         root_row.addWidget(self.browse_button)
         right.addRow(tr("名称", "Name"), self.name_edit)
@@ -56,6 +75,7 @@ class ProfileDialog(QDialog):
             ),
             self,
         )
+        self.hint.setObjectName("mutedLabel")
         self.hint.setWordWrap(True)
         right.addRow(self.hint)
         body.addLayout(right, 2)
@@ -68,6 +88,10 @@ class ProfileDialog(QDialog):
             QDialogButtonBox.StandardButton.Close
         )
         self.save_button.setDefault(True)
+        self.save_button.setObjectName("primaryAction")
+        style_dialog_button(self.save_button, "primary")
+        self.save_button.setIcon(semantic_icon("check", "on_primary"))
+        self.close_button.setText(tr("关闭", "Close"))
         self.close_button.setAutoDefault(False)
         layout.addWidget(self.buttons)
         self.list.currentItemChanged.connect(self._load)
@@ -82,7 +106,7 @@ class ProfileDialog(QDialog):
         target_id = self.current_id
         self.list.clear()
         for profile in self.store.list_profiles():
-            item = QListWidgetItem(profile.name)
+            item = QListWidgetItem(semantic_icon("profiles"), profile.name)
             item.setData(Qt.ItemDataRole.UserRole, profile.profile_id)
             item.setToolTip(profile.root)
             self.list.addItem(item)

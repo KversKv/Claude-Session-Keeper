@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QHBoxLayout,
+    QLabel,
     QMessageBox,
     QPushButton,
     QTreeWidget,
@@ -20,6 +21,7 @@ from cc_session_keeper.core.trash import TrashManager
 
 from .formatting import format_datetime, format_size
 from .i18n import tr
+from .icons import semantic_icon
 from .workers import Worker
 
 
@@ -41,9 +43,24 @@ class TrashDialog(QDialog):
         self.profile_name = profile_name
         self.worker: Worker | None = None
         self.setWindowTitle(tr("回收站", "Trash"))
-        self.resize(850, 500)
+        self.setObjectName("trashDialog")
+        self.resize(900, 560)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 18)
+        layout.setSpacing(14)
+        title = QLabel(tr("回收站", "Trash"), self)
+        title.setObjectName("dialogTitle")
+        subtitle = QLabel(
+            tr("恢复已清理的会话，或永久释放占用空间。", "Restore cleaned sessions or permanently free space."),
+            self,
+        )
+        subtitle.setObjectName("dialogSubtitle")
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
         self.tree = QTreeWidget(self)
+        self.tree.setObjectName("trashTree")
+        self.tree.setAlternatingRowColors(True)
+        self.tree.setUniformRowHeights(True)
         self.tree.setHeaderLabels(
             [
                 tr("标题", "Title"),
@@ -58,13 +75,22 @@ class TrashDialog(QDialog):
         self.tree.setColumnWidth(1, 250)
         layout.addWidget(self.tree, 1)
         row = QHBoxLayout()
+        row.setSpacing(8)
         self.restore_button = QPushButton(tr("恢复", "Restore"), self)
+        self.restore_button.setProperty("role", "primary")
+        self.restore_button.setIcon(semantic_icon("back", "on_primary"))
         self.delete_button = QPushButton(tr("永久删除", "Delete permanently"), self)
+        self.delete_button.setProperty("role", "danger")
+        self.delete_button.setIcon(semantic_icon("trash", "danger"))
         self.empty_button = QPushButton(tr("清空回收站", "Empty trash"), self)
+        self.empty_button.setProperty("role", "danger")
+        self.empty_button.setIcon(semantic_icon("trash", "danger"))
         self.auto_button = QPushButton(
             tr("清理过期条目", "Clean expired entries"), self
         )
+        self.auto_button.setIcon(semantic_icon("cleanup"))
         self.refresh_button = QPushButton(tr("刷新", "Refresh"), self)
+        self.refresh_button.setIcon(semantic_icon("refresh"))
         for button in (
             self.restore_button,
             self.delete_button,
@@ -76,7 +102,9 @@ class TrashDialog(QDialog):
         row.addStretch(1)
         layout.addLayout(row)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
-        buttons.button(QDialogButtonBox.StandardButton.Close).setDefault(True)
+        close_button = buttons.button(QDialogButtonBox.StandardButton.Close)
+        close_button.setText(tr("关闭", "Close"))
+        close_button.setDefault(True)
         buttons.rejected.connect(self.reject)
         buttons.accepted.connect(self.accept)
         layout.addWidget(buttons)

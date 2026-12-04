@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QGroupBox,
+    QLabel,
     QSpinBox,
     QVBoxLayout,
 )
@@ -15,6 +16,8 @@ from cc_session_keeper.core.models import Profile
 from cc_session_keeper.core.profiles import ProfileStore
 
 from .i18n import tr
+from .icons import semantic_icon
+from .theme import style_dialog_button
 
 
 class SettingsDialog(QDialog):
@@ -26,11 +29,26 @@ class SettingsDialog(QDialog):
         self.store = store
         self.profile = profile
         self.setWindowTitle(tr("设置", "Settings"))
-        self.resize(520, 610)
+        self.setObjectName("settingsDialog")
+        self.resize(560, 680)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 18)
+        layout.setSpacing(14)
+        title = QLabel(tr("偏好设置", "Preferences"), self)
+        title.setObjectName("dialogTitle")
+        subtitle = QLabel(
+            tr("管理全局偏好与当前档案的独立覆盖。", "Manage global and per-profile preferences."),
+            self,
+        )
+        subtitle.setObjectName("dialogSubtitle")
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
 
         global_group = QGroupBox(tr("全局设置", "Global settings"), self)
+        global_group.setObjectName("globalSettingsGroup")
         form = QFormLayout(global_group)
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(12)
         self.language = QComboBox(self)
         self.language.addItem("简体中文", "zh")
         self.language.addItem("English", "en")
@@ -86,10 +104,13 @@ class SettingsDialog(QDialog):
         self.override_group = QGroupBox(
             tr("当前档案覆盖", "Override for current profile"), self
         )
+        self.override_group.setObjectName("profileSettingsGroup")
         self.override_group.setCheckable(True)
         self.override_group.setChecked(bool(profile and profile.override_settings))
         self.override_group.setEnabled(profile is not None)
         profile_form = QFormLayout(self.override_group)
+        profile_form.setHorizontalSpacing(16)
+        profile_form.setVerticalSpacing(12)
         self.p_active = self._spin(1, 120, profile.active_minutes if profile else 5)
         self.p_trash = self._spin(
             1, 365, profile.trash_retention_days if profile else 30
@@ -120,6 +141,11 @@ class SettingsDialog(QDialog):
         save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
         cancel_button = buttons.button(QDialogButtonBox.StandardButton.Cancel)
         save_button.setDefault(True)
+        save_button.setObjectName("primaryAction")
+        style_dialog_button(save_button, "primary")
+        save_button.setText(tr("保存", "Save"))
+        save_button.setIcon(semantic_icon("check", "on_primary"))
+        cancel_button.setText(tr("取消", "Cancel"))
         cancel_button.setAutoDefault(False)
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)

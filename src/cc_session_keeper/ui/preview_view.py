@@ -18,6 +18,8 @@ from cc_session_keeper.core.parser import read_messages
 
 from .formatting import format_datetime
 from .i18n import tr
+from .icons import semantic_icon
+from .theme import color
 from .workers import Worker
 
 
@@ -33,36 +35,55 @@ class PreviewView(QWidget):
         self._find_results: list[QTreeWidgetItem] = []
         self._find_index = -1
 
+        self.setObjectName("previewView")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
         self.find_bar = QWidget(self)
+        self.find_bar.setObjectName("previewFindBar")
         find_layout = QHBoxLayout(self.find_bar)
         find_layout.setContentsMargins(0, 0, 0, 0)
         self.find_edit = QLineEdit(self.find_bar)
+        self.find_edit.setObjectName("previewFindEdit")
         self.find_edit.setPlaceholderText(tr("在预览中查找…", "Find in preview…"))
+        self.find_edit.addAction(
+            semantic_icon("search"), QLineEdit.ActionPosition.LeadingPosition
+        )
         self.next_button = QPushButton(tr("下一个", "Next"), self.find_bar)
+        self.next_button.setIcon(semantic_icon("next"))
+        self.next_button.setCursor(Qt.CursorShape.PointingHandCursor)
         find_layout.addWidget(self.find_edit, 1)
         find_layout.addWidget(self.next_button)
         layout.addWidget(self.find_bar)
         self.find_bar.hide()
 
+        self.placeholder = QLabel(
+            tr("选择会话以预览对话", "Select a session to preview"), self
+        )
+        self.placeholder.setObjectName("mutedLabel")
+        self.placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.placeholder.setWordWrap(True)
+        self.placeholder.setMinimumHeight(140)
+        layout.addWidget(self.placeholder, 1)
         self.tree = QTreeWidget(self)
+        self.tree.setObjectName("previewTree")
+        self.tree.setAccessibleName(tr("对话消息预览", "Conversation preview"))
         self.tree.setHeaderHidden(True)
         self.tree.setRootIsDecorated(True)
         self.tree.setAlternatingRowColors(False)
         self.tree.setWordWrap(True)
+        self.tree.setIndentation(16)
         self.tree.setHorizontalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)
+        self.tree.setVerticalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)
+        self.tree.hide()
         layout.addWidget(self.tree, 1)
         self.more_button = QPushButton(
             tr("加载更多（每页 200 条）", "Load more (200 per page)"), self
         )
+        self.more_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.more_button.clicked.connect(self._load_page)
         self.more_button.hide()
         layout.addWidget(self.more_button)
-        self.placeholder = QLabel(
-            tr("选择会话以预览对话", "Select a session to preview"), self
-        )
-        layout.addWidget(self.placeholder)
 
         self.find_edit.textChanged.connect(self._find)
         self.find_edit.returnPressed.connect(self._find_next)
@@ -75,7 +96,11 @@ class PreviewView(QWidget):
         self._session = None
         self._offset = 0
         self.tree.clear()
+        self.tree.hide()
         self.more_button.hide()
+        self.placeholder.setText(
+            tr("选择会话以预览对话", "Select a session to preview")
+        )
         self.placeholder.show()
 
     def load_session(self, session: Session) -> None:
@@ -110,11 +135,13 @@ class PreviewView(QWidget):
         ):
             return
         self.placeholder.hide()
+        self.tree.show()
         for message in page.messages:
             self._append_message(message)
         self._offset = page.next_offset
         self.more_button.setVisible(page.has_more)
         if not page.messages and self.tree.topLevelItemCount() == 0:
+            self.tree.hide()
             self.placeholder.setText(
                 tr("没有可预览的用户或助手消息", "No previewable messages")
             )
@@ -123,7 +150,9 @@ class PreviewView(QWidget):
 
     def _page_failed(self, error: object) -> None:
         self.placeholder.setText(tr("预览读取失败：", "Preview failed: ") + str(error))
-        self.placeholder.show()
+        if self.tree.topLevelItemCount() == 0:
+            self.tree.hide()
+            self.placeholder.show()
         self.error_occurred.emit(str(error))
 
     def _append_message(self, message: PreviewMessage) -> None:
@@ -138,21 +167,30 @@ class PreviewView(QWidget):
             text = tr("[图片消息]", "[Image message]")
         item = QTreeWidgetItem([f"{role}{suffix}\n{text}"])
         item.setData(0, Qt.ItemDataRole.UserRole, "message")
-        color = QColor("#dcecff") if message.role == "user" else QColor("#eef0f2")
-        item.setBackground(0, color)
-        item.setForeground(0, QColor("#17202a"))
+        is_user = message.role == "user"
+        item.setIcon(
+            0, semantic_icon("user" if is_user else "assistant", "primary")
+        )
+        item.setBackground(
+            0, QColor(color("user_message" if is_user else "assistant_message"))
+        )
+        item.setForeground(0, QColor(color("message_text")))
         item.setToolTip(0, text)
         self.tree.addTopLevelItem(item)
         for tool in message.tools:
-            tool_item = QTreeWidgetItem([f"🔧 {tool}"])
-            tool_item.setForeground(0, QColor("#7a4d00"))
+            tool_item = QTreeWidgetItem([tr("工具 · ", "Tool · ") + tool])
+            tool_item.setIcon(0, semantic_icon("tool", "tool_text"))
+            tool_item.setForeground(0, QColor(color("tool_text")))
             item.addChild(tool_item)
         if message.thinking:
             thinking_item = QTreeWidgetItem(
                 [tr("思考内容（已折叠）", "Thinking (collapsed)")]
             )
-            thinking_item.setForeground(0, QColor("#666666"))
-            thinking_item.addChild(QTreeWidgetItem(["\n".join(message.thinking)]))
+            thinking_item.setIcon(0, semantic_icon("history"))
+            thinking_item.setForeground(0, QColor(color("thinking_text")))
+            thinking_content = QTreeWidgetItem(["\n".join(message.thinking)])
+            thinking_content.setForeground(0, QColor(color("thinking_text")))
+            thinking_item.addChild(thinking_content)
             item.addChild(thinking_item)
             thinking_item.setExpanded(False)
         item.setExpanded(True)

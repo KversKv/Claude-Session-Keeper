@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, Qt, QThreadPool, QTimer, QUrl
+from PySide6.QtCore import QFileSystemWatcher, QSize, Qt, QThreadPool, QTimer, QUrl
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -36,7 +37,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStatusBar,
     QTextBrowser,
-    QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -55,12 +56,14 @@ from cc_session_keeper.core.trash import TrashManager
 from .cleanup_wizard import CleanupWizard
 from .formatting import format_datetime, format_offset, format_size
 from .i18n import tr
+from .icons import semantic_icon
 from .preview_view import PreviewView
 from .profile_dialog import ProfileDialog
 from .project_tree import ProjectTree
 from .session_table import SessionTableView
 from .settings_dialog import SettingsDialog
 from .setup_wizard import SetupWizard
+from .theme import style_dialog_button
 from .trash_dialog import TrashDialog
 from .workers import Worker
 
@@ -87,11 +90,11 @@ class MainWindow(QMainWindow):
         self._auto_cleaned: set[str] = set()
         self._closing = False
         self.setAcceptDrops(True)
+        self.setObjectName("mainWindow")
         self.resize(1480, 860)
         self.setMinimumSize(1050, 650)
 
         self._build_actions()
-        self._build_toolbar()
         self._build_body()
         self._build_statusbar()
         self._build_shortcuts()
@@ -124,37 +127,133 @@ class MainWindow(QMainWindow):
         self.backup_action = QAction(tr("整库备份", "Backup library"), self)
         self.settings_action = QAction(tr("设置", "Settings"), self)
         self.manage_profiles_action = QAction(tr("管理档案", "Manage profiles"), self)
+        for action, name, token in (
+            (self.choose_action, "folder", "muted_text"),
+            (self.rescan_action, "refresh", "on_primary"),
+            (self.delete_action, "trash", "danger"),
+            (self.cleanup_action, "cleanup", "muted_text"),
+            (self.history_action, "history", "muted_text"),
+            (self.trash_action, "trash", "muted_text"),
+            (self.export_action, "export", "muted_text"),
+            (self.backup_action, "backup", "muted_text"),
+            (self.settings_action, "settings", "muted_text"),
+            (self.manage_profiles_action, "profiles", "muted_text"),
+        ):
+            action.setIcon(semantic_icon(name, token))
         self.rescan_action.setShortcut(QKeySequence.StandardKey.Refresh)
         self.choose_action.setShortcut(QKeySequence.StandardKey.Open)
         self.export_action.setShortcut("Ctrl+E")
         for action in (self.delete_action, self.export_action):
             action.setEnabled(False)
 
-    def _build_toolbar(self) -> None:
-        toolbar = QToolBar(tr("主工具栏", "Main toolbar"), self)
-        toolbar.setMovable(False)
-        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.addToolBar(toolbar)
-        self.profile_combo = QComboBox(self)
-        self.profile_combo.setMinimumWidth(170)
+    @staticmethod
+    def _action_button(
+        action: QAction, parent: QWidget, role: str | None = None
+    ) -> QToolButton:
+        button = QToolButton(parent)
+        button.setDefaultAction(action)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        button.setIconSize(QSize(17, 17))
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        if role:
+            button.setProperty("role", role)
+        return button
+
+    def _build_app_header(self, parent: QWidget) -> QWidget:
+        header = QWidget(parent)
+        header.setObjectName("appHeader")
+        header.setMinimumHeight(66)
+        layout = QHBoxLayout(header)
+        layout.setContentsMargins(16, 10, 16, 10)
+        layout.setSpacing(12)
+        brand_icon = QLabel(header)
+        app_icon = QApplication.windowIcon()
+        brand_icon.setPixmap(
+            app_icon.pixmap(34, 34)
+            if not app_icon.isNull()
+            else semantic_icon("terminal", "primary", 34).pixmap(34, 34)
+        )
+        brand_icon.setAccessibleName(tr("应用图标", "Application icon"))
+        layout.addWidget(brand_icon)
+        brand_text = QVBoxLayout()
+        brand_text.setSpacing(1)
+        title = QLabel("Claude Session Keeper", header)
+        title.setObjectName("brandTitle")
+        subtitle = QLabel(
+            tr("会话管家 · 安全浏览、导出与清理", "Browse, export and clean sessions safely"),
+            header,
+        )
+        subtitle.setObjectName("brandSubtitle")
+        brand_text.addWidget(title)
+        brand_text.addWidget(subtitle)
+        layout.addLayout(brand_text)
+        layout.addStretch(1)
+        profile_label = QLabel(tr("数据档案", "Profile"), header)
+        profile_label.setObjectName("panelMeta")
+        layout.addWidget(profile_label)
+        self.profile_combo = QComboBox(header)
+        self.profile_combo.setObjectName("profileCombo")
+        self.profile_combo.setMinimumWidth(190)
+        self.profile_combo.setAccessibleName(tr("当前数据档案", "Current profile"))
         self.profile_combo.setToolTip(
             tr("快速切换数据目录档案", "Quickly switch data directory profiles")
         )
-        toolbar.addWidget(self.profile_combo)
-        toolbar.addAction(self.manage_profiles_action)
-        toolbar.addAction(self.choose_action)
-        toolbar.addAction(self.rescan_action)
-        toolbar.addSeparator()
-        self.search_edit = QLineEdit(self)
+        layout.addWidget(self.profile_combo)
+        layout.addWidget(
+            self._action_button(self.manage_profiles_action, header, "subtle")
+        )
+        layout.addWidget(self._action_button(self.choose_action, header))
+        return header
+
+    def _build_command_bar(self, parent: QWidget) -> QWidget:
+        bar = QWidget(parent)
+        bar.setObjectName("commandBar")
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(10, 7, 10, 7)
+        layout.setSpacing(8)
+        for action, role in (
+            (self.rescan_action, "primary"),
+            (self.export_action, None),
+            (self.delete_action, "danger"),
+            (self.cleanup_action, None),
+        ):
+            layout.addWidget(self._action_button(action, bar, role))
+        layout.addStretch(1)
+        for action in (
+            self.history_action,
+            self.trash_action,
+            self.backup_action,
+            self.settings_action,
+        ):
+            layout.addWidget(self._action_button(action, bar, "subtle"))
+        return bar
+
+    def _build_filter_bar(self, parent: QWidget) -> QWidget:
+        bar = QWidget(parent)
+        bar.setObjectName("filterBar")
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setSpacing(10)
+        self.search_edit = QLineEdit(bar)
+        self.search_edit.setObjectName("searchEdit")
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.setPlaceholderText(
             tr("搜索标题、首条消息、ID、cwd", "Search title, first message, ID, cwd")
         )
-        self.search_edit.setMinimumWidth(230)
-        toolbar.addWidget(self.search_edit)
-        self.fulltext_check = QCheckBox(tr("全文", "Full text"), self)
-        toolbar.addWidget(self.fulltext_check)
-        self.time_combo = QComboBox(self)
+        self.search_edit.setMinimumWidth(250)
+        self.search_edit.setToolTip(tr("搜索会话（Ctrl+F）", "Search sessions (Ctrl+F)"))
+        self.search_edit.addAction(
+            semantic_icon("search"), QLineEdit.ActionPosition.LeadingPosition
+        )
+        layout.addWidget(self.search_edit, 1)
+        self.fulltext_check = QCheckBox(tr("全文", "Full text"), bar)
+        self.fulltext_check.setToolTip(
+            tr("同时搜索会话正文", "Also search message bodies")
+        )
+        layout.addWidget(self.fulltext_check)
+        self.time_combo = QComboBox(bar)
+        self.time_combo.setObjectName("timeFilter")
+        self.time_combo.setAccessibleName(tr("时间筛选", "Time filter"))
         for label, days in (
             (tr("全部时间", "All time"), 0),
             (tr("最近 24 小时", "Last 24 hours"), 1),
@@ -163,8 +262,10 @@ class MainWindow(QMainWindow):
             (tr("最近 90 天", "Last 90 days"), 90),
         ):
             self.time_combo.addItem(label, days)
-        toolbar.addWidget(self.time_combo)
-        self.size_combo = QComboBox(self)
+        layout.addWidget(self.time_combo)
+        self.size_combo = QComboBox(bar)
+        self.size_combo.setObjectName("sizeFilter")
+        self.size_combo.setAccessibleName(tr("大小筛选", "Size filter"))
         for label, size in (
             (tr("全部大小", "All sizes"), 0),
             ("> 1 MB", 1024**2),
@@ -172,87 +273,146 @@ class MainWindow(QMainWindow):
             ("> 100 MB", 100 * 1024**2),
         ):
             self.size_combo.addItem(label, size)
-        toolbar.addWidget(self.size_combo)
-        self.hide_empty_check = QCheckBox(tr("隐藏空会话", "Hide empty"), self)
-        toolbar.addWidget(self.hide_empty_check)
-        toolbar.addSeparator()
-        for action in (
-            self.delete_action,
-            self.cleanup_action,
-            self.history_action,
-            self.trash_action,
-            self.export_action,
-            self.backup_action,
-            self.settings_action,
-        ):
-            toolbar.addAction(action)
+        layout.addWidget(self.size_combo)
+        self.hide_empty_check = QCheckBox(tr("隐藏空会话", "Hide empty"), bar)
+        layout.addWidget(self.hide_empty_check)
+        return bar
+
+    @staticmethod
+    def _workspace_panel(
+        title_text: str, meta_text: str, parent: QWidget
+    ) -> tuple[QWidget, QVBoxLayout]:
+        panel = QWidget(parent)
+        panel.setObjectName("workspacePanel")
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
+        heading = QHBoxLayout()
+        title = QLabel(title_text, panel)
+        title.setObjectName("panelTitle")
+        meta = QLabel(meta_text, panel)
+        meta.setObjectName("panelMeta")
+        heading.addWidget(title)
+        heading.addStretch(1)
+        heading.addWidget(meta)
+        layout.addLayout(heading)
+        return panel, layout
 
     def _build_body(self) -> None:
         central = QWidget(self)
+        central.setObjectName("centralWorkspace")
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(4, 4, 4, 4)
-        self.readonly_bar = QLabel(self)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(10)
+        self.app_header = self._build_app_header(central)
+        self.command_bar = self._build_command_bar(central)
+        self.filter_bar = self._build_filter_bar(central)
+        layout.addWidget(self.app_header)
+        layout.addWidget(self.command_bar)
+        layout.addWidget(self.filter_bar)
+        self.readonly_bar = QLabel(central)
+        self.readonly_bar.setObjectName("noticeBar")
         self.readonly_bar.setWordWrap(True)
-        self.readonly_bar.setStyleSheet(
-            "QLabel { background: #fff2a8; color: #443b00; padding: 8px; border: 1px solid #d6c656; }"
-        )
         self.readonly_bar.hide()
         layout.addWidget(self.readonly_bar)
-        splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        self.project_tree = ProjectTree(splitter)
-        self.session_table = SessionTableView(splitter)
-        right = QWidget(splitter)
-        right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal, central)
+        splitter.setObjectName("workspaceSplitter")
+        splitter.setChildrenCollapsible(False)
+        self.workspace_splitter = splitter
+        project_panel, project_layout = self._workspace_panel(
+            tr("项目", "Projects"), tr("按目录浏览", "Browse by directory"), splitter
+        )
+        self.project_tree = ProjectTree(project_panel)
+        self.project_tree.setHeaderHidden(True)
+        project_layout.addWidget(self.project_tree, 1)
+
+        session_panel, session_layout = self._workspace_panel(
+            tr("会话", "Sessions"), tr("多选 · 排序", "Multi-select · Sort"), splitter
+        )
+        self.session_table = SessionTableView(session_panel)
+        self.session_table.setMinimumWidth(400)
+        session_layout.addWidget(self.session_table, 1)
+
+        right, right_layout = self._workspace_panel(
+            tr("会话详情", "Session details"), tr("只读预览", "Read-only preview"), splitter
+        )
+        right.setMinimumWidth(340)
         self.details = QTextBrowser(right)
+        self.details.setObjectName("sessionDetails")
         self.details.setOpenExternalLinks(False)
-        self.details.setMaximumHeight(250)
-        self.details.setMinimumHeight(150)
+        self.details.setPlaceholderText(
+            tr("选择会话以查看元数据", "Select a session to view metadata")
+        )
+        self.details.setMaximumHeight(210)
+        self.details.setMinimumHeight(140)
         right_layout.addWidget(self.details)
-        copy_row = QHBoxLayout()
+
         self.copy_cwd_button = QPushButton(tr("复制 cwd", "Copy cwd"), right)
         self.copy_path_button = QPushButton(
             tr("复制本地路径", "Copy local path"), right
         )
-        self.copy_id_button = QPushButton("Session ID", right)
+        self.copy_id_button = QPushButton(tr("复制 Session ID", "Copy session ID"), right)
         self.resume_button = QPushButton(
             tr("复制恢复命令", "Copy resume command"), right
         )
         self.open_location_button = QPushButton(
             tr("打开所在目录", "Open location"), right
         )
-        for button in (
-            self.copy_cwd_button,
-            self.copy_path_button,
-            self.copy_id_button,
-            self.resume_button,
-            self.open_location_button,
-        ):
+        buttons = (
+            (self.copy_cwd_button, "copy"),
+            (self.copy_path_button, "path"),
+            (self.copy_id_button, "id"),
+            (self.resume_button, "terminal"),
+            (self.open_location_button, "external"),
+        )
+        for button, icon_name in buttons:
             button.setEnabled(False)
-            copy_row.addWidget(button)
-        copy_row.addStretch(1)
-        right_layout.addLayout(copy_row)
+            button.setIcon(semantic_icon(icon_name))
+            button.setIconSize(QSize(16, 16))
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+        copy_grid = QGridLayout()
+        copy_grid.setHorizontalSpacing(8)
+        copy_grid.setVerticalSpacing(8)
+        copy_grid.addWidget(self.copy_cwd_button, 0, 0)
+        copy_grid.addWidget(self.copy_path_button, 0, 1)
+        copy_grid.addWidget(self.copy_id_button, 1, 0)
+        copy_grid.addWidget(self.resume_button, 1, 1)
+        copy_grid.addWidget(self.open_location_button, 2, 0, 1, 2)
+        right_layout.addLayout(copy_grid)
+        preview_title = QLabel(tr("对话预览", "Conversation preview"), right)
+        preview_title.setObjectName("sectionTitle")
+        right_layout.addWidget(preview_title)
         self.preview = PreviewView(right)
         right_layout.addWidget(self.preview, 1)
-        splitter.addWidget(self.project_tree)
-        splitter.addWidget(self.session_table)
+
+        splitter.addWidget(project_panel)
+        splitter.addWidget(session_panel)
         splitter.addWidget(right)
-        splitter.setSizes([220, 780, 450])
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setStretchFactor(2, 1)
+        splitter.setSizes([220, 720, 480])
         layout.addWidget(splitter, 1)
         self.setCentralWidget(central)
 
     def _build_statusbar(self) -> None:
         status = QStatusBar(self)
+        status.setObjectName("statusBar")
         self.setStatusBar(status)
         self.change_button = QPushButton(tr("刷新", "Refresh"), self)
+        self.change_button.setIcon(semantic_icon("refresh"))
+        self.change_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.change_button.hide()
         status.addWidget(self.change_button)
         self.progress = QProgressBar(self)
-        self.progress.setMaximumWidth(260)
+        self.progress.setMaximumWidth(220)
         self.progress.setTextVisible(True)
         self.progress.hide()
         status.addPermanentWidget(self.progress)
         self.status_summary = QLabel(self)
+        self.status_summary.setObjectName("statusSummary")
+        self.status_summary.setMaximumWidth(660)
         status.addPermanentWidget(self.status_summary)
 
     def _build_shortcuts(self) -> None:
@@ -431,7 +591,9 @@ class MainWindow(QMainWindow):
         self.profile_combo.clear()
         selected_index = -1
         for index, profile in enumerate(self.store.list_profiles()):
-            self.profile_combo.addItem(profile.name, profile.profile_id)
+            self.profile_combo.addItem(
+                semantic_icon("profiles"), profile.name, profile.profile_id
+            )
             self.profile_combo.setItemData(
                 index, profile.root, Qt.ItemDataRole.ToolTipRole
             )
@@ -607,7 +769,13 @@ class MainWindow(QMainWindow):
             + tr("回收站 ", "Trash ")
             + format_size(self._trash_size)
         )
-        self.status_summary.setText(text)
+        self.status_summary.setText(
+            self.status_summary.fontMetrics().elidedText(
+                text, Qt.TextElideMode.ElideMiddle, 640
+            )
+        )
+        self.status_summary.setToolTip(text)
+        self.status_summary.setAccessibleName(text)
 
     def _maybe_auto_clean_trash(self) -> None:
         if (
@@ -859,20 +1027,30 @@ class MainWindow(QMainWindow):
         if not self.profile or self.profile.read_only:
             return
         dialog = QDialog(self)
+        dialog.setObjectName("historyDialog")
         dialog.setWindowTitle(
             tr("按项目清理提示词历史", "Clean prompt history by project")
         )
+        dialog.resize(640, 440)
         layout = QVBoxLayout(dialog)
-        layout.addWidget(
-            QLabel(
-                tr(
-                    "勾选要从 history.jsonl 剔除的项目；无法解析的原始行会保留。",
-                    "Check projects to remove from history.jsonl; unparsable lines are preserved.",
-                ),
-                dialog,
-            )
+        layout.setContentsMargins(20, 20, 20, 18)
+        layout.setSpacing(12)
+        title = QLabel(tr("清理提示词历史", "Clean prompt history"), dialog)
+        title.setObjectName("dialogTitle")
+        layout.addWidget(title)
+        description = QLabel(
+            tr(
+                "勾选要从 history.jsonl 剔除的项目；无法解析的原始行会保留。",
+                "Check projects to remove from history.jsonl; unparsable lines are preserved.",
+            ),
+            dialog,
         )
+        description.setObjectName("dialogSubtitle")
+        description.setWordWrap(True)
+        layout.addWidget(description)
         list_widget = QListWidget(dialog)
+        list_widget.setObjectName("historyProjectList")
+        list_widget.setAlternatingRowColors(True)
         cwds = sorted({session.cwd for session in self.sessions if session.cwd})
         for cwd in cwds:
             item = QListWidgetItem(cwd)
@@ -883,8 +1061,15 @@ class MainWindow(QMainWindow):
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
             dialog,
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setDefault(True)
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setAutoDefault(False)
+        ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        ok_button.setText(tr("清理", "Clean"))
+        ok_button.setDefault(True)
+        ok_button.setObjectName("dangerAction")
+        style_dialog_button(ok_button, "danger")
+        ok_button.setIcon(semantic_icon("cleanup", "danger"))
+        cancel_button = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        cancel_button.setText(tr("取消", "Cancel"))
+        cancel_button.setAutoDefault(False)
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)

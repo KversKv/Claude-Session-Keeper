@@ -36,6 +36,8 @@ PySide6 跨平台桌面应用，用文件系统路径（含映射盘、UNC、WSL
 │   ├── version.py              # 版本号唯一来源
 │   ├── core/                   # 纯 Python：路径/解析/扫描/回收站/清理/导出
 │   └── ui/                     # PySide6：主窗口、向导、表格、预览、后台任务
+│       ├── theme.py            # 双主题语义令牌、QPalette、QSS 与按钮角色
+│       └── icons.py            # 内嵌 SVG 线性图标
 ├── tests/                      # pytest；fixtures/临时数据；离屏 UI 冒烟
 ├── assets/                     # 原创 SVG/PNG/ICO 应用图标
 ├── scripts/                    # 假数据生成、图标再生成
@@ -55,6 +57,7 @@ python -m cc_session_keeper --version
 python main.py --version
 pytest
 $env:QT_QPA_PLATFORM = "offscreen"; pytest tests/test_ui_smoke.py
+$env:QT_QPA_PLATFORM = "windows"; $env:CC_KEEPER_UI_SHOTS = "1"; pytest tests/test_ui_smoke.py
 build_windows.bat
 ```
 
@@ -69,6 +72,8 @@ build_windows.bat
 - 长路径安全校验误判越界 → `\\?\` 子路径不能直接与普通根路径比较 → resolve 后先去除长路径前缀再比较，底层 IO 再加前缀。
 - 网络盘会话列表卡顿 → 全量统计阻塞 → 默认头尾浅读，深度统计后台补全。
 - 远程时间导致活跃误判 → 本机时间不可直接用 → 加时钟偏差；只读时用最新 mtime 并放宽 2 分钟。
+- `QDialogButtonBox` 主/危险按钮背景可能被容器样式忽略 → 统一由 `theme.style_dialog_button` 设置局部语义 QSS，不在各对话框硬编码。
+- QSS 给 `QCheckBox` 覆盖背景可能导致指示符消失 → 仅控制间距与尺寸；离屏平台可能没有字体，功能测试用 offscreen，字体与视觉截图用原生平台。
 
 ## 8. 关键决策
 

@@ -176,7 +176,16 @@ python scripts\make_fake_data.py tests\tmp\fake-claude-many --count 2000
 ```powershell
 pip install -e ".[dev]"
 pytest
+$env:QT_QPA_PLATFORM = "offscreen"; pytest tests/test_ui_smoke.py
 ```
+
+Windows 下需要检查真实字体渲染与界面截图时，可运行：
+
+```powershell
+$env:QT_QPA_PLATFORM = "windows"; $env:CC_KEEPER_UI_SHOTS = "1"; pytest tests/test_ui_smoke.py
+```
+
+截图写入 `tests/tmp/`，默认测试不生成截图。
 
 测试使用 pytest 临时目录，不访问或修改真实 `.claude`。覆盖路径智能纠正、跨系统 cwd、容错解析、只读探测、时钟偏差活跃保护、增量扫描、回收站回退/回滚、恢复冲突、history LF 保留、清理计划与导出。
 

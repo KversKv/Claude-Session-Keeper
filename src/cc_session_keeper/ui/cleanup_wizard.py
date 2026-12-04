@@ -24,6 +24,7 @@ from cc_session_keeper.core.trash import TrashManager
 
 from .formatting import format_size
 from .i18n import tr
+from .icons import semantic_icon
 from .workers import Worker
 
 
@@ -40,14 +41,26 @@ class CleanupWizard(QDialog):
         self.plan = CleanupPlan()
         self.worker: Worker | None = None
         self.setWindowTitle(tr("批量清理向导", "Bulk cleanup wizard"))
-        self.resize(800, 650)
+        self.setObjectName("cleanupWizard")
+        self.resize(840, 700)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 18)
+        layout.setSpacing(14)
+        title = QLabel(tr("批量清理", "Bulk cleanup"), self)
+        title.setObjectName("dialogTitle")
+        self.step_label = QLabel(
+            tr("1 / 2 · 配置清理策略", "1 / 2 · Configure cleanup policies"), self
+        )
+        self.step_label.setObjectName("dialogSubtitle")
+        layout.addWidget(title)
+        layout.addWidget(self.step_label)
 
         self.options_widget = QVBoxLayout()
         self.options_container = QTreeWidget(self)
         self.options_container.setHeaderHidden(True)
         self.options_container.hide()
         self.options_box = QVBoxLayout()
+        self.options_box.setSpacing(10)
         layout.addLayout(self.options_box)
         hint = QLabel(
             tr(
@@ -56,6 +69,7 @@ class CleanupWizard(QDialog):
             ),
             self,
         )
+        hint.setObjectName("noticeBar")
         hint.setWordWrap(True)
         self.options_box.addWidget(hint)
         self.older_check = QCheckBox(
@@ -103,6 +117,8 @@ class CleanupWizard(QDialog):
         )
         self.options_box.addWidget(self.project_check)
         self.project_list = QListWidget(self)
+        self.project_list.setObjectName("cleanupProjectList")
+        self.project_list.setAlternatingRowColors(True)
         self.project_list.setMaximumHeight(150)
         projects: dict[str, str] = {}
         for session in sessions:
@@ -117,10 +133,14 @@ class CleanupWizard(QDialog):
         self.options_box.addStretch(1)
 
         self.preview_box = QVBoxLayout()
+        self.preview_box.setSpacing(10)
         self.preview_label = QLabel(self)
+        self.preview_label.setObjectName("noticeBar")
         self.preview_label.setWordWrap(True)
         self.preview_box.addWidget(self.preview_label)
         self.preview_tree = QTreeWidget(self)
+        self.preview_tree.setObjectName("cleanupPreviewTree")
+        self.preview_tree.setAlternatingRowColors(True)
         self.preview_tree.setHeaderLabels([tr("文件清单", "File list")])
         self.preview_box.addWidget(self.preview_tree, 1)
         self.confirm_check = QCheckBox(
@@ -141,9 +161,15 @@ class CleanupWizard(QDialog):
 
         buttons = QHBoxLayout()
         self.back_button = QPushButton(tr("返回", "Back"), self)
+        self.back_button.setIcon(semantic_icon("back"))
         self.preview_button = QPushButton(tr("预览", "Preview"), self)
+        self.preview_button.setProperty("role", "primary")
+        self.preview_button.setIcon(semantic_icon("search", "on_primary"))
         self.execute_button = QPushButton(tr("执行", "Execute"), self)
+        self.execute_button.setProperty("role", "danger")
+        self.execute_button.setIcon(semantic_icon("cleanup", "danger"))
         self.cancel_button = QPushButton(tr("取消", "Cancel"), self)
+        self.cancel_button.setIcon(semantic_icon("close"))
         self.preview_button.setDefault(True)
         self.execute_button.setDefault(False)
         self.back_button.setAutoDefault(False)
@@ -228,6 +254,9 @@ class CleanupWizard(QDialog):
     def _show_plan(self, plan: CleanupPlan) -> None:
         self.plan = plan
         self.worker = None
+        self.step_label.setText(
+            tr("2 / 2 · 核对清单并执行", "2 / 2 · Review and execute")
+        )
         self.preview_button.setEnabled(True)
         self.preview_tree.clear()
         for item in plan.items:
@@ -352,6 +381,9 @@ class CleanupWizard(QDialog):
         self.accept()
 
     def _back(self) -> None:
+        self.step_label.setText(
+            tr("1 / 2 · 配置清理策略", "1 / 2 · Configure cleanup policies")
+        )
         self.preview_label.hide()
         self.preview_tree.hide()
         self.confirm_check.hide()

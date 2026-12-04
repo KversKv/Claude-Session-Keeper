@@ -21,6 +21,7 @@ from cc_session_keeper.core.paths import clean_path_input, smart_correct_root
 from cc_session_keeper.core.probe import probe_root
 
 from .i18n import tr
+from .icons import semantic_icon
 from .workers import Worker
 
 
@@ -32,9 +33,15 @@ class RootPicker(QWidget):
         self.result: ProbeResult | None = None
         self.correction: str | None = None
         self._worker: Worker | None = None
+        self.setObjectName("rootPicker")
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
         form = QFormLayout()
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(12)
         path_row = QHBoxLayout()
+        path_row.setSpacing(8)
         self.path_edit = QLineEdit(self)
         self.path_edit.setPlaceholderText(
             tr(
@@ -43,7 +50,10 @@ class RootPicker(QWidget):
             )
         )
         self.browse_button = QPushButton(tr("浏览…", "Browse…"), self)
+        self.browse_button.setIcon(semantic_icon("folder"))
         self.validate_button = QPushButton(tr("校验目录", "Validate"), self)
+        self.validate_button.setProperty("role", "primary")
+        self.validate_button.setIcon(semantic_icon("check", "on_primary"))
         path_row.addWidget(self.path_edit, 1)
         path_row.addWidget(self.browse_button)
         path_row.addWidget(self.validate_button)
@@ -56,9 +66,11 @@ class RootPicker(QWidget):
             ),
             self,
         )
+        self.status_label.setObjectName("mutedLabel")
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
         self.checks_view = QTextBrowser(self)
+        self.checks_view.setObjectName("validationChecks")
         self.checks_view.setMaximumHeight(190)
         layout.addWidget(self.checks_view)
         self.browse_button.clicked.connect(self.browse)
@@ -135,11 +147,16 @@ class RootPicker(QWidget):
             QMessageBox.information(
                 self, tr("已智能纠正", "Path corrected"), correction
             )
-        icons = {"ok": "✅", "warning": "⚠️", "error": "❌"}
+        labels = {
+            "ok": tr("通过", "OK"),
+            "warning": tr("注意", "Warning"),
+            "error": tr("失败", "Error"),
+        }
         lines = []
         for check in result.checks:
             detail = f" — {check.detail}" if check.detail else ""
-            lines.append(f"{icons.get(check.status, '•')} {check.label}{detail}")
+            status = labels.get(check.status, tr("检查", "Check"))
+            lines.append(f"[{status}] {check.label}{detail}")
         self.checks_view.setPlainText("\n".join(lines))
         if result.exists and result.readable:
             mode = (
