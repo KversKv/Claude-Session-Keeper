@@ -37,7 +37,8 @@ PySide6 跨平台桌面应用，用文件系统路径（含映射盘、UNC、WSL
 │   ├── core/                   # 纯 Python：路径/解析/扫描/回收站/清理/导出
 │   └── ui/                     # PySide6：主窗口、向导、表格、预览、后台任务
 ├── tests/                      # pytest；fixtures/临时数据；离屏 UI 冒烟
-├── scripts/make_fake_data.py   # 假数据生成
+├── assets/                     # 原创 SVG/PNG/ICO 应用图标
+├── scripts/                    # 假数据生成、图标再生成
 ├── build_windows.bat
 └── cc-session-keeper.spec
 ```

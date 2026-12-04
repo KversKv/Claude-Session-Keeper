@@ -195,7 +195,7 @@ pip install -e ".[dev]"
 python -m PyInstaller --noconfirm --clean cc-session-keeper.spec
 ```
 
-产物为 `dist\cc-session-keeper\cc-session-keeper.exe`，整个 `dist\cc-session-keeper` 目录需要一起分发。目录模式无需目标机器安装 Python。
+产物为 `dist\cc-session-keeper\cc-session-keeper.exe`，整个 `dist\cc-session-keeper` 目录需要一起分发。目录模式无需目标机器安装 Python。窗口、任务栏和 exe 使用同一套原创多尺寸图标；源文件位于 `assets/`，可执行 `python scripts\generate_icon.py` 重新生成。
 
 ## Linux 缺少 Qt 系统库
 

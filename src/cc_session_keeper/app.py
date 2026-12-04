@@ -5,9 +5,10 @@ import logging
 import os
 import sys
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from PySide6.QtCore import QSettings
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from cc_session_keeper.core.action_log import action_log_path
@@ -104,6 +105,12 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName("Claude Session Keeper")
     app.setApplicationDisplayName("Claude 会话管家 - Claude Session Keeper")
     app.setApplicationVersion(__version__)
+    resource_base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    icon_path = resource_base / "assets" / "cc-session-keeper.ico"
+    if icon_path.is_file():
+        app.setWindowIcon(QIcon(str(icon_path)))
+    else:
+        logger.warning("应用图标资源不存在：%s", icon_path)
     app.setQuitOnLastWindowClosed(True)
     settings = QSettings()
     set_language(str(settings.value("ui/language", "zh")))
